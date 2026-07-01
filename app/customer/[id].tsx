@@ -1614,14 +1614,24 @@ const styles = StyleSheet.create({
   ledgerRow: { flexDirection: "row", borderBottomWidth: 1, alignItems: "center" },
   ledgerHeaderCell: { paddingVertical: 11, paddingHorizontal: 4, fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.8 },
   ledgerCell: { paddingVertical: 11, paddingHorizontal: 4, fontSize: 11, lineHeight: 16 },
-  
+  centerContent: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    marginBottom: 8,
+  },
   /* Retained explicit widths for horizontal scrolling layout clarity */
   snCell: { width: 34, textAlign: "center" },
   dateCell: { width: 86 },
-  amountCell: { width: 85, textAlign: "right" }, // Increased significantly to support larger digits safely
+  amountCell: { width: 84, textAlign: "right" }, // Increased significantly to support larger digits safely
   
   balanceText: { fontWeight: "800" },
-  totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, borderTopWidth: 1 },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 40, paddingVertical: 14, borderTopWidth: 1 },
   totalLabel: { fontSize: 14, fontWeight: "700" },
   totalValue: { fontSize: 16, fontWeight: "900" },
   actionBar: { position: "absolute", left: 16, right: 16, bottom: 18, flexDirection: "row", gap: 12 },
