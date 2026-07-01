@@ -70,3 +70,12 @@ Notes:
 
 - Render free web services can sleep when idle, so the first request after inactivity may be slower.
 - If the app still points to `localhost` or a private LAN IP, auth and cloud sync will fail after deployment.
+
+## Local development backend
+
+Use the local backend while developing so the hosted Render service is not hit on every save or refresh.
+
+1. Make sure `backend/.env` has a valid `MONGODB_URI` and `JWT_SECRET`.
+2. From the repo root, run `npm run dev` to start both the Expo app and the local Express API.
+3. Keep `.env.local` set to `http://localhost:5000` for Expo development on web or simulator.
+4. If you are testing on a physical device, replace `localhost` with your machine's LAN IP.

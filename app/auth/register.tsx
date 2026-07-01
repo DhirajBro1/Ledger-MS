@@ -45,7 +45,7 @@ export default function RegisterScreen() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.100.29:5000';
+  const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5000';
 
   const handleRegister = async () => {
     if (!name || !email || !password || !confirmPassword) {

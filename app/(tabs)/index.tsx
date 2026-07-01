@@ -1,46 +1,46 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import { Link, useFocusEffect } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
-  ActivityIndicator,
-} from 'react-native';
-import { Link, useFocusEffect } from 'expo-router';
+} from "react-native";
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { ThemedView } from "@/components/themed-view";
+import { useAuth } from "@/lib/auth-context";
 import {
   Customer,
   getLocalCustomers,
   syncLocalCustomersWithServer,
-} from '@/lib/ledger-store';
-import { useAuth } from '@/lib/auth-context';
-import { useTheme } from '@/lib/theme-context';
+} from "@/lib/ledger-store";
+import { useTheme } from "@/lib/theme-context";
 
 export default function HomeScreen() {
-  const { token, user } = useAuth();
+  const { token, user, logout } = useAuth();
   const { colorScheme } = useTheme();
-  const isDark = colorScheme === 'dark';
-  
+  const isDark = colorScheme === "dark";
+
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
   const [isFetching, setIsFetching] = useState(false);
 
   const palette = {
-    screen: isDark ? '#0f172a' : '#f3f6fc',
-    card: isDark ? '#111827' : '#ffffff',
-    cardSoft: isDark ? '#0f172a' : '#eef4ff',
-    border: isDark ? 'rgba(148,163,184,0.16)' : 'rgba(30,64,175,0.14)',
-    text: isDark ? '#f8fafc' : '#0f172a',
-    textMuted: isDark ? '#94a3b8' : '#475569',
-    accent: '#38bdf8',
-    accentStrong: '#0ea5e9',
+    screen: isDark ? "#0f172a" : "#f3f6fc",
+    card: isDark ? "#111827" : "#ffffff",
+    cardSoft: isDark ? "#0f172a" : "#eef4ff",
+    border: isDark ? "rgba(148,163,184,0.16)" : "rgba(30,64,175,0.14)",
+    text: isDark ? "#f8fafc" : "#0f172a",
+    textMuted: isDark ? "#94a3b8" : "#475569",
+    accent: "#38bdf8",
+    accentStrong: "#0ea5e9",
   };
 
-  const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.100.29:5000';;
+  const API_BASE_URL =
+    process.env.EXPO_PUBLIC_API_URL || "http://localhost:5000";
 
   const loadCustomers = useCallback(async () => {
     const localCustomers = await getLocalCustomers();
@@ -58,29 +58,41 @@ export default function HomeScreen() {
       await syncLocalCustomersWithServer(API_BASE_URL, token);
       await loadCustomers();
     } catch (error: any) {
+      const errorStatus = error?.status;
+
+      if (errorStatus === 401 || errorStatus === 403) {
+        await logout();
+        await loadCustomers();
+        return;
+      }
+
       // Log detailed error information for debugging
-      const errorMsg = error?.message || 'Unknown error';
-      const errorType = error?.name || 'Error';
+      const errorMsg = error?.message || "Unknown error";
+      const errorType = error?.name || "Error";
       console.log(`Background sync failed [${errorType}]:`, errorMsg);
-      console.log('API URL:', API_BASE_URL);
-      console.log('Error details:', error);
-      
+      console.log("API URL:", API_BASE_URL);
+      console.log("Error details:", error);
+
       // Still load local customers even if sync fails
       await loadCustomers();
     } finally {
       setIsFetching(false);
     }
-  }, [API_BASE_URL, loadCustomers, token]);
+  }, [API_BASE_URL, loadCustomers, logout, token]);
 
   useFocusEffect(
     useCallback(() => {
       refreshCustomers();
-    }, [refreshCustomers])
+    }, [refreshCustomers]),
   );
 
   const totalBalanceDue = useMemo(
-    () => customers.reduce((sum, customer) => sum + (Number(customer.totalDue) || 0), 0),
-    [customers]
+    () =>
+      customers.reduce(
+        (sum, customer) => sum + (Number(customer.totalDue) || 0),
+        0,
+      ),
+    [customers],
   );
 
   const filteredCustomers = useMemo(() => {
@@ -101,7 +113,7 @@ export default function HomeScreen() {
   const getCustomerInitials = (name: string) => {
     const parts = name.trim().split(/\s+/).filter(Boolean);
     if (parts.length === 0) {
-      return 'C';
+      return "C";
     }
 
     if (parts.length === 1) {
@@ -121,23 +133,61 @@ export default function HomeScreen() {
           <View>
             <View style={styles.topBar}>
               <View>
-                <Text style={[styles.greeting, { color: palette.text }]}>Hello, {user?.name ?? user?.email}</Text>
-                <Text style={[styles.subtitle, { color: palette.textMuted }]}>Welcome back</Text>
+                <Text style={[styles.greeting, { color: palette.text }]}>
+                  Hello, {user?.name ?? user?.email}
+                </Text>
+                <Text style={[styles.subtitle, { color: palette.textMuted }]}>
+                  Welcome back
+                </Text>
               </View>
             </View>
 
-            <View style={[styles.headerCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
+            <View
+              style={[
+                styles.headerCard,
+                { backgroundColor: palette.card, borderColor: palette.border },
+              ]}
+            >
               <View style={styles.headerTopRow}>
                 <View>
-                  <Text style={[styles.headerLabel, { color: palette.textMuted }]}>Ledger overview</Text>
-                  <Text style={[styles.headerValue, { color: palette.text }]}>₨{totalBalanceDue.toFixed(2)}</Text>
+                  <Text
+                    style={[styles.headerLabel, { color: palette.textMuted }]}
+                  >
+                    Ledger overview
+                  </Text>
+                  <Text style={[styles.headerValue, { color: palette.text }]}>
+                    ₨{totalBalanceDue.toFixed(2)}
+                  </Text>
                 </View>
-                <View style={[styles.summaryChip, { backgroundColor: palette.cardSoft, borderColor: palette.border }]}> 
-                  <Text style={[styles.summaryChipLabel, { color: palette.textMuted }]}>Customers</Text>
-                  <Text style={[styles.summaryChipValue, { color: palette.text }]}>{customers.length}</Text>
+                <View
+                  style={[
+                    styles.summaryChip,
+                    {
+                      backgroundColor: palette.cardSoft,
+                      borderColor: palette.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.summaryChipLabel,
+                      { color: palette.textMuted },
+                    ]}
+                  >
+                    Customers
+                  </Text>
+                  <Text
+                    style={[styles.summaryChipValue, { color: palette.text }]}
+                  >
+                    {customers.length}
+                  </Text>
                 </View>
               </View>
-              <Text style={[styles.headerSubtext, { color: palette.textMuted }]}>Track dues, balances, and customer history from one place.</Text>
+              <Text
+                style={[styles.headerSubtext, { color: palette.textMuted }]}
+              >
+                Track dues, balances, and customer history from one place.
+              </Text>
             </View>
 
             <View style={styles.searchWrap}>
@@ -146,24 +196,46 @@ export default function HomeScreen() {
                 onChangeText={setQuery}
                 placeholder="Search customers"
                 placeholderTextColor={palette.textMuted}
-                style={[styles.searchInput, { backgroundColor: isDark ? '#1e293b' : '#eef4ff', color: palette.text, borderColor: palette.border }]}
+                style={[
+                  styles.searchInput,
+                  {
+                    backgroundColor: isDark ? "#1e293b" : "#eef4ff",
+                    color: palette.text,
+                    borderColor: palette.border,
+                  },
+                ]}
               />
             </View>
 
             <View style={styles.sectionRow}>
               <View>
-                <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>Customer list</Text>
-                <Text style={[styles.sectionTitle, { color: palette.text }]}>Customers</Text>
+                <Text
+                  style={[styles.sectionKicker, { color: palette.textMuted }]}
+                >
+                  Customer list
+                </Text>
+                <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                  Customers
+                </Text>
               </View>
-              <Pressable 
-                onPress={refreshCustomers} 
-                style={[styles.refreshButton, { backgroundColor: palette.cardSoft, borderColor: palette.border }, isFetching && styles.refreshButtonDisabled]}
+              <Pressable
+                onPress={refreshCustomers}
+                style={[
+                  styles.refreshButton,
+                  {
+                    backgroundColor: palette.cardSoft,
+                    borderColor: palette.border,
+                  },
+                  isFetching && styles.refreshButtonDisabled,
+                ]}
                 disabled={isFetching}
               >
                 {isFetching ? (
                   <ActivityIndicator size="small" color={palette.accent} />
                 ) : (
-                  <Text style={[styles.refreshText, { color: palette.text }]}>Refresh</Text>
+                  <Text style={[styles.refreshText, { color: palette.text }]}>
+                    Refresh
+                  </Text>
                 )}
               </Pressable>
             </View>
@@ -171,7 +243,9 @@ export default function HomeScreen() {
         }
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Text style={[styles.emptyTitle, { color: palette.text }]}>No customers found</Text>
+            <Text style={[styles.emptyTitle, { color: palette.text }]}>
+              No customers found
+            </Text>
             <Text style={[styles.emptyText, { color: palette.textMuted }]}>
               Add a new customer to start tracking dues and transactions.
             </Text>
@@ -183,25 +257,77 @@ export default function HomeScreen() {
 
           return (
             <Link href={`/customer/${item.clientId}`} asChild>
-              <Pressable style={[styles.customerCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
+              <Pressable
+                style={[
+                  styles.customerCard,
+                  {
+                    backgroundColor: palette.card,
+                    borderColor: palette.border,
+                  },
+                ]}
+              >
                 <View style={styles.customerRow}>
-                  <View style={[styles.customerAvatar, { backgroundColor: palette.cardSoft, borderColor: palette.border }]}> 
-                    <Text style={[styles.customerAvatarText, { color: palette.text }]}>{getCustomerInitials(item.name)}</Text>
+                  <View
+                    style={[
+                      styles.customerAvatar,
+                      {
+                        backgroundColor: palette.cardSoft,
+                        borderColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.customerAvatarText,
+                        { color: palette.text },
+                      ]}
+                    >
+                      {getCustomerInitials(item.name)}
+                    </Text>
                   </View>
                   <View style={styles.customerNameWrap}>
-                    <View style={[styles.customerLabelPill, { backgroundColor: palette.cardSoft, borderColor: palette.border }]}> 
-                      <Text style={[styles.customerLabelText, { color: palette.textMuted }]}>Customer</Text>
+                    <View
+                      style={[
+                        styles.customerLabelPill,
+                        {
+                          backgroundColor: palette.cardSoft,
+                          borderColor: palette.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.customerLabelText,
+                          { color: palette.textMuted },
+                        ]}
+                      >
+                        Customer
+                      </Text>
                     </View>
-                    <Text style={[styles.customerName, { color: palette.text }]} numberOfLines={1}>{item.name}</Text>
-                    <Text style={[styles.customerPhone, { color: palette.textMuted }]} numberOfLines={1}>{item.phoneNumber || 'No phone number'}</Text>
+                    <Text
+                      style={[styles.customerName, { color: palette.text }]}
+                      numberOfLines={1}
+                    >
+                      {item.name}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.customerPhone,
+                        { color: palette.textMuted },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.phoneNumber || "No phone number"}
+                    </Text>
                   </View>
 
                   <Text
                     style={[
                       styles.balanceAmount,
                       isCleared ? styles.balanceGreen : styles.balanceRed,
-                    ]}>
-                    {isCleared ? 'Cleared' : `Due ₨${balance.toFixed(2)}`}
+                    ]}
+                  >
+                    {isCleared ? "Cleared" : `Due ₨${balance.toFixed(2)}`}
                   </Text>
                 </View>
               </Pressable>
@@ -233,30 +359,30 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 20,
     borderWidth: 1,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOpacity: 0.2,
     shadowRadius: 16,
     elevation: 6,
   },
   headerLabel: {
     fontSize: 14,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
     letterSpacing: 1.2,
     marginBottom: 8,
   },
   headerValue: {
     fontSize: 34,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   headerSubtext: {
     marginTop: 6,
     lineHeight: 20,
   },
   headerTopRow: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 12,
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    alignItems: "flex-start",
+    justifyContent: "space-between",
   },
   summaryChip: {
     minWidth: 94,
@@ -264,17 +390,17 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 18,
     borderWidth: 1,
-    alignItems: 'flex-start',
+    alignItems: "flex-start",
   },
   summaryChipLabel: {
     fontSize: 11,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
     letterSpacing: 0.9,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   summaryChipValue: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: "900",
     marginTop: 4,
   },
   searchWrap: {
@@ -288,21 +414,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   sectionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginTop: 8,
   },
   sectionKicker: {
     fontSize: 11,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
     letterSpacing: 1.4,
-    fontWeight: '700',
+    fontWeight: "700",
     marginBottom: 3,
   },
   sectionTitle: {
     fontSize: 22,
-    fontWeight: '900',
+    fontWeight: "900",
     letterSpacing: -0.3,
   },
   refreshButton: {
@@ -315,17 +441,17 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   refreshText: {
-    fontWeight: '600',
+    fontWeight: "600",
   },
   topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
     marginBottom: 20,
   },
   greeting: {
     fontSize: 20,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   subtitle: {
     marginTop: 4,
@@ -334,14 +460,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: '#dc2626',
+    backgroundColor: "#dc2626",
     borderWidth: 1,
-    borderColor: 'rgba(220, 38, 38, 0.3)',
+    borderColor: "rgba(220, 38, 38, 0.3)",
   },
   logoutText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   customerCard: {
     borderRadius: 20,
@@ -349,9 +475,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   customerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 12,
   },
   customerAvatar: {
@@ -359,12 +485,12 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 16,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   customerAvatarText: {
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: "900",
     letterSpacing: 0.6,
   },
   customerNameWrap: {
@@ -372,7 +498,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   customerLabelPill: {
-    alignSelf: 'flex-start',
+    alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
@@ -380,13 +506,13 @@ const styles = StyleSheet.create({
   },
   customerLabelText: {
     fontSize: 10,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
     letterSpacing: 0.9,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   customerName: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: "900",
     letterSpacing: -0.2,
   },
   customerPhone: {
@@ -395,53 +521,53 @@ const styles = StyleSheet.create({
   },
   balanceAmount: {
     fontSize: 15,
-    fontWeight: '800',
-    textAlign: 'right',
+    fontWeight: "800",
+    textAlign: "right",
     maxWidth: 120,
   },
   balanceRed: {
-    color: '#f87171',
+    color: "#f87171",
   },
   balanceGreen: {
-    color: '#4ade80',
+    color: "#4ade80",
   },
   emptyState: {
     paddingVertical: 48,
-    alignItems: 'center',
+    alignItems: "center",
   },
   emptyTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   emptyText: {
     marginTop: 8,
-    textAlign: 'center',
+    textAlign: "center",
     maxWidth: 280,
   },
   fab: {
-    position: 'absolute',
+    position: "absolute",
     right: 18,
     bottom: 24,
     borderRadius: 999,
     paddingHorizontal: 18,
     paddingVertical: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 10,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOpacity: 0.3,
     shadowRadius: 18,
     elevation: 8,
   },
   fabIcon: {
     fontSize: 24,
-    fontWeight: '900',
+    fontWeight: "900",
     marginTop: -1,
-    color: '#0f172a',
+    color: "#0f172a",
   },
   fabText: {
-    color: '#0f172a',
-    fontWeight: '800',
+    color: "#0f172a",
+    fontWeight: "800",
     fontSize: 14,
   },
 });

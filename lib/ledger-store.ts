@@ -31,6 +31,16 @@ export type CustomerInput = {
 const CUSTOMERS_KEY = "ledger.customers.v1";
 const SYNC_QUEUE_KEY = "ledger.syncQueue.v1";
 
+type HttpError = Error & { status?: number };
+
+const createHttpError = (status: number, statusText: string) => {
+  const error = new Error(
+    `Server returned ${status}: ${statusText}`,
+  ) as HttpError;
+  error.status = status;
+  return error;
+};
+
 const readJson = async <T>(key: string, fallback: T): Promise<T> => {
   const value = await AsyncStorage.getItem(key);
 
@@ -216,9 +226,7 @@ export const syncPendingCustomers = async (
       });
 
       if (!response.ok) {
-        throw new Error(
-          `Server returned ${response.status}: ${response.statusText}`,
-        );
+        throw createHttpError(response.status, response.statusText);
       }
 
       synced.push(customer.clientId);
@@ -259,9 +267,7 @@ export const fetchCustomersFromServer = async (
     clearTimeout(timeoutId);
 
     if (!response.ok) {
-      throw new Error(
-        `Server returned ${response.status}: ${response.statusText}`,
-      );
+      throw createHttpError(response.status, response.statusText);
     }
 
     const customers = await response.json();
