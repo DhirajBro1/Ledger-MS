@@ -1,81 +1,105 @@
-# Welcome to your Expo app 👋
+# Ledger MS
+[![Ask DeepWiki](https://devin.ai/assets/askdeepwiki.png)](https://deepwiki.com/DhirajBro1/Ledger-MS)
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Ledger MS is an offline-first, mobile-first ledger management application designed for businesses to track customer transactions and balances. Built with Expo (React Native) for the frontend and an Express.js backend, it provides seamless cloud synchronization, ensuring your data is safe and accessible across devices.
 
-## Get started
+## Features
 
-1. Install dependencies
+- **Offline-First Architecture**: Add customers and transactions even without an internet connection. All data is stored locally on the device.
+- **Automatic Cloud Sync**: Data automatically syncs with the remote server when an internet connection is available.
+- **User Authentication**: Secure registration and login for business owners.
+- **Customer Management**: Easily add, search, and view a list of all your customers.
+- **Transaction Tracking**: Log credit (payments received) and debit (goods/services provided) entries for each customer.
+- **Real-time Balance Calculation**: Automatically calculates and displays the total due amount for each customer.
+- **Ledger Printing**: Generate and print a professional ledger statement for any customer directly from the app.
+- **Light & Dark Mode**: A modern UI with support for both light and dark themes, which can be set manually or follow the system preference.
 
-   ```bash
-   npm install
-   ```
+## Tech Stack
 
-2. Start the app
+- **Frontend**: React Native, Expo, Expo Router, TypeScript
+- **Backend**: Node.js, Express.js, Mongoose
+- **Database**: MongoDB
+- **Authentication**: JSON Web Tokens (JWT)
+- **Deployment**: Render
 
-   ```bash
-   npx expo start
-   ```
+## Project Structure
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+.
+├── app/              # Expo Router file-based routes for the mobile app
+│   ├── (tabs)/       # Main application screens (Home, Customers, Profile)
+│   ├── auth/         # Authentication screens (Login, Register)
+│   └── customer/     # Customer detail and ledger screen
+├── backend/          # Express.js backend server
+├── components/       # Reusable React components
+├── lib/              # Core application logic, stores, and context providers
+└── scripts/          # Development utility scripts
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Local Development Setup
 
-## Learn more
+Follow these steps to run the application locally for development.
 
-To learn more about developing your project with Expo, look at the following resources:
+### Prerequisites
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- Node.js (v18 or higher)
+- npm or a compatible package manager
+- A MongoDB database instance (e.g., a free cluster from [MongoDB Atlas](https://www.mongodb.com/cloud/atlas))
 
-## Join the community
+### Installation & Setup
 
-Join our community of developers creating universal apps.
+1.  **Clone the Repository**
+    ```bash
+    git clone https://github.com/dhirajbro1/ledger-ms.git
+    cd ledger-ms
+    ```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+2.  **Install Dependencies**
+    Install dependencies for both the frontend and backend.
+    ```bash
+    # Install frontend dependencies
+    npm install
 
-## Deploying the backend on Render
+    # Install backend dependencies
+    npm install --prefix backend
+    ```
 
-This project can use Render for the backend API. The backend already reads `PORT` and connects to MongoDB through `MONGODB_URI`, so it can run as a Render web service.
+3.  **Configure Backend**
+    Create a `.env` file in the `backend/` directory and add your environment variables.
+    ```
+    # backend/.env
+    MONGODB_URI="your_mongodb_connection_string"
+    JWT_SECRET="your_long_random_jwt_secret"
+    ```
 
-1. Push this repo to GitHub.
-2. In Render, create a new Blueprint and connect the repo, or create a new Web Service from the `backend` folder.
-3. Use these settings if you configure it manually:
-   - Root directory: `backend`
-   - Build command: `npm install`
-   - Start command: `npm start`
-   - Environment: `Node`
-4. Add these environment variables in Render:
-   - `MONGODB_URI` with your MongoDB Atlas connection string
-   - `JWT_SECRET` with a long random secret
-5. Deploy the service and copy the public Render URL, for example `https://ledger-ms-backend.onrender.com`.
-6. Set `EXPO_PUBLIC_API_URL` in your Expo app to that Render URL before building the app for production.
+4.  **Run the Development Server**
+    This command starts both the Expo Metro server for the frontend and the Express server for the backend concurrently.
+    ```bash
+    npm run dev
+    ```
+    - The backend API will run on `http://localhost:5000`.
+    - The Expo development server will start, providing options to open the app in a simulator, emulator, or on a physical device via the Expo Go app.
 
-Notes:
+    > **Note**: For testing on a physical device, you may need to replace `localhost` in `process.env.EXPO_PUBLIC_API_URL` (located in `app/(tabs)/customers.tsx` and other files) with your computer's local network IP address (e.g., `http://192.168.1.10:5000`).
 
-- Render free web services can sleep when idle, so the first request after inactivity may be slower.
-- If the app still points to `localhost` or a private LAN IP, auth and cloud sync will fail after deployment.
+## Backend Deployment on Render
 
-## Local development backend
+This project includes a `render.yaml` file for easy deployment of the backend to [Render](https://render.com/).
 
-Use the local backend while developing so the hosted Render service is not hit on every save or refresh.
+1.  **Push to GitHub**: Make sure your code is pushed to a GitHub repository.
 
-1. Make sure `backend/.env` has a valid `MONGODB_URI` and `JWT_SECRET`.
-2. From the repo root, run `npm run dev` to start both the Expo app and the local Express API.
-3. Keep `.env.local` set to `http://localhost:5000` for Expo development on web or simulator.
-4. If you are testing on a physical device, replace `localhost` with your machine's LAN IP.
+2.  **Create a Blueprint Service on Render**:
+    - In your Render dashboard, create a new **Blueprint** service.
+    - Connect the GitHub repository for this project. Render will automatically detect and apply the settings from `render.yaml`.
+
+3.  **Add Environment Variables**:
+    - In the service settings on Render, add the following environment variables:
+      - `MONGODB_URI`: Your MongoDB connection string.
+      - `JWT_SECRET`: Your secure JWT secret key.
+
+4.  **Deploy**:
+    - Trigger a deployment. Once complete, Render will provide a public URL for your backend (e.g., `https://ledger-ms-backend.onrender.com`).
+
+5.  **Configure Frontend for Production**:
+    - Before building your mobile app for production, you must set the `EXPO_PUBLIC_API_URL` variable to your new Render backend URL. You can do this by creating a `.env.production` file in the root of the project or by setting it in your build environment.
+    - If this step is missed, the built app will not be able to communicate with the cloud backend.
