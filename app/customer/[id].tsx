@@ -1175,6 +1175,11 @@ import {
 import { ThemedView } from "@/components/themed-view";
 import { useAuth } from "@/lib/auth-context";
 import {
+  fetchRemoteSignature,
+  getLocalSignature,
+  saveLocalSignature,
+} from "@/lib/signature-store";
+import {
   Customer,
   Transaction,
   deleteLocalCustomer,
@@ -1188,7 +1193,7 @@ import { calculateNetBalance } from "@/lib/transaction-utils";
 
 export default function CustomerDetailsScreen() {
   const router = useRouter();
-  const { token, logout } = useAuth();
+  const { token, user, logout } = useAuth();
   const { colorScheme } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const isDark = colorScheme === "dark";
@@ -1290,6 +1295,26 @@ export default function CustomerDetailsScreen() {
       return;
     }
 
+    let signature = await getLocalSignature(user?.id ?? "guest");
+    if (!signature && token) {
+      try {
+        signature = await fetchRemoteSignature(
+          process.env.EXPO_PUBLIC_API_URL || "http://localhost:5000",
+          token,
+        );
+        if (signature) {
+          await saveLocalSignature(user?.id ?? "guest", signature);
+        }
+      } catch (error) {
+        console.error("Failed to load signature for printing:", error);
+      }
+    }
+
+    const signatureImage =
+      signature &&
+      /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(signature)
+        ? `<img class="signature-image" src="${signature}" alt="Signature" />`
+        : "";
     const printedAt = new Date().toLocaleString();
     const rowsHtml = ledgerRows
       .map(
@@ -1337,6 +1362,9 @@ export default function CustomerDetailsScreen() {
             .table-total-label { text-align: right; font-weight: 700; background: #f9fafb; }
             .table-total-value { text-align: right; font-weight: 800; background: #f9fafb; }
             .footer { margin-top: 16px; display: flex; justify-content: space-between; gap: 16px; font-size: 11px; color: #4b5563; }
+            .signature { min-width: 180px; text-align: center; }
+            .signature-image { display: block; width: 180px; height: 55px; object-fit: contain; margin: 0 auto 3px; }
+            .signature-line { border-top: 1px solid #111827; padding-top: 4px; }
           </style>
         </head>
         <body>
@@ -1405,14 +1433,17 @@ export default function CustomerDetailsScreen() {
           </table>
           <div class="footer">
             <div>Prepared by Ledger app</div>
-            <div>Signature: ____________________</div>
+            <div class="signature">
+              ${signatureImage}
+              <div class="signature-line">Signature</div>
+            </div>
           </div>
         </body>
       </html>
     `;
 
     await Print.printAsync({ html });
-  }, [customer, escapeHtml, formatCurrency, ledgerRows]);
+  }, [customer, escapeHtml, formatCurrency, ledgerRows, token, user?.id]);
 
   const deleteCustomer = useCallback(async () => {
     if (!customer) return;

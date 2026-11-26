@@ -8,7 +8,7 @@ require("dotenv").config();
 const app = express();
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "4mb" }));
 
 const JWT_SECRET =
   process.env.JWT_SECRET || "your-secret-key-change-in-production";
@@ -33,6 +33,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       minlength: 6,
+    },
+    signature: {
+      type: String,
+      default: null,
     },
   },
   { timestamps: true },
@@ -221,6 +225,71 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", ensureDatabaseConnection);
 app.use("/api/customers", ensureDatabaseConnection);
+
+app.get("/api/auth/signature", authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findById(req.userId).select("signature");
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    return res.json({ signature: user.signature || null });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to fetch signature",
+      error: error.message,
+    });
+  }
+});
+
+app.put("/api/auth/signature", authenticateToken, async (req, res) => {
+  try {
+    const { signature } = req.body;
+    if (
+      typeof signature !== "string" ||
+      signature.length > 3_000_000 ||
+      !/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(signature)
+    ) {
+      return res.status(400).json({ message: "A valid PNG or JPEG signature is required" });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.userId,
+      { signature },
+      { new: true, projection: { signature: 1 } },
+    );
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    return res.json({ signature: user.signature });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to save signature",
+      error: error.message,
+    });
+  }
+});
+
+app.delete("/api/auth/signature", authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findByIdAndUpdate(
+      req.userId,
+      { $unset: { signature: 1 } },
+      { new: true },
+    );
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    return res.json({ message: "Signature removed" });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to remove signature",
+      error: error.message,
+    });
+  }
+});
 
 app.post("/api/auth/register", async (req, res) => {
   try {

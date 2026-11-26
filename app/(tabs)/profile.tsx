@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,11 +9,21 @@ import {
   Alert,
   Platform,
 } from 'react-native';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { ThemedView } from '@/components/themed-view';
 import { useAuth } from '@/lib/auth-context';
 import { useTheme } from '@/lib/theme-context';
 import { ProfileVector } from '@/components/ui/vector-images';
+import {
+  fetchRemoteSignature,
+  getLocalSignature,
+  removeLocalSignature,
+  removeRemoteSignature,
+  saveLocalSignature,
+  saveRemoteSignature,
+} from '@/lib/signature-store';
 
 const APP_VERSION = '1.0.0';
 const DEVELOPER_NAME = 'Dhiraj Pandit';
@@ -23,6 +34,10 @@ export default function ProfileScreen() {
   const { token, user, logout } = useAuth();
   const { theme, setTheme, colorScheme } = useTheme();
   const isDark = colorScheme === 'dark';
+  const [signature, setSignature] = useState<string | null>(null);
+  const [signatureBusy, setSignatureBusy] = useState(false);
+  const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5000';
+  const signatureOwnerId = user?.id ?? 'guest';
 
   const palette = {
     screen: isDark ? '#0f172a' : '#f3f6fc',
@@ -74,6 +89,147 @@ export default function ProfileScreen() {
     } catch (error) {
       console.error('Failed to change theme:', error);
     }
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    const loadSignature = async () => {
+      try {
+        const localSignature = await getLocalSignature(signatureOwnerId);
+        if (active) {
+          setSignature(localSignature);
+        }
+
+        if (!token) {
+          return;
+        }
+
+        const remoteSignature = await fetchRemoteSignature(apiBaseUrl, token);
+        if (remoteSignature) {
+          await saveLocalSignature(signatureOwnerId, remoteSignature);
+          if (active) {
+            setSignature(remoteSignature);
+          }
+        } else if (localSignature) {
+          await saveRemoteSignature(apiBaseUrl, token, localSignature);
+        }
+      } catch (error) {
+        console.error('Failed to load signature:', error);
+      }
+    };
+
+    void loadSignature();
+    return () => {
+      active = false;
+    };
+  }, [apiBaseUrl, signatureOwnerId, token]);
+
+  const handleChooseSignature = async () => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Permission needed', 'Allow photo access to choose a signature image.');
+        return;
+      }
+
+      const selection = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 1,
+      });
+      if (selection.canceled) {
+        return;
+      }
+
+      const asset = selection.assets[0];
+      const mimeType = asset.mimeType?.toLowerCase();
+      const isSupportedType =
+        mimeType === 'image/png' ||
+        mimeType === 'image/jpeg' ||
+        /\.(png|jpe?g)$/i.test(asset.uri);
+      if (!isSupportedType) {
+        Alert.alert('Unsupported image', 'Choose a PNG or JPG signature image.');
+        return;
+      }
+
+      const scale = Math.min(1, 1200 / asset.width, 800 / asset.height);
+      const actions =
+        scale < 1
+          ? [{ resize: { width: Math.round(asset.width * scale) } }]
+          : [];
+      const resizedImage = await ImageManipulator.manipulateAsync(
+        asset.uri,
+        actions,
+        {
+          compress: 0.8,
+          format: ImageManipulator.SaveFormat.JPEG,
+          base64: true,
+        },
+      );
+      if (!resizedImage.base64) {
+        throw new Error('Could not read the selected signature image.');
+      }
+
+      const signatureData = `data:image/jpeg;base64,${resizedImage.base64}`;
+      if (signatureData.length > 3_000_000) {
+        Alert.alert('Image too large', 'Choose a smaller signature image and try again.');
+        return;
+      }
+
+      setSignatureBusy(true);
+      await saveLocalSignature(signatureOwnerId, signatureData);
+      setSignature(signatureData);
+
+      if (token) {
+        try {
+          await saveRemoteSignature(apiBaseUrl, token, signatureData);
+          Alert.alert('Signature saved', 'Your signature is saved on this device and synced to your account.');
+        } catch (error) {
+          console.error('Failed to sync signature:', error);
+          Alert.alert('Saved on this device', 'Your signature is available for printing on this device. Cloud sync failed.');
+        }
+      } else {
+        Alert.alert('Signature saved', 'Your signature is saved on this device.');
+      }
+    } catch (error) {
+      console.error('Failed to save signature:', error);
+      Alert.alert('Could not save signature', 'Please try selecting the image again.');
+    } finally {
+      setSignatureBusy(false);
+    }
+  };
+
+  const handleRemoveSignature = () => {
+    Alert.alert('Remove signature?', 'It will no longer appear on printed ledgers.', [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          setSignatureBusy(true);
+          try {
+            await removeLocalSignature(signatureOwnerId);
+            setSignature(null);
+
+            if (token) {
+              try {
+                await removeRemoteSignature(apiBaseUrl, token);
+              } catch (error) {
+                console.error('Failed to remove cloud signature:', error);
+                Alert.alert('Removed on this device', 'Cloud removal failed, so the signature may return when your account syncs.');
+                return;
+              }
+            }
+          } catch (error) {
+            console.error('Failed to remove signature:', error);
+            Alert.alert('Could not remove signature', 'Please try again.');
+          } finally {
+            setSignatureBusy(false);
+          }
+        },
+      },
+    ]);
   };
 
   const handleSignOut = () => {
@@ -190,6 +346,40 @@ export default function ProfileScreen() {
                   {t.system}
                 </Text>
               </Pressable>
+            </View>
+          </View>
+
+          <View style={[styles.signatureCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
+            <View style={styles.signatureHeader}>
+              <View style={styles.settingLeft}>
+                <Text style={[styles.settingLabel, { color: palette.text, fontFamily: fonts.heading }]}>Ledger signature</Text>
+                <Text style={[styles.settingValue, { color: palette.textMuted, fontFamily: fonts.body }]}>
+                  Added to the signature line when printing a ledger
+                </Text>
+              </View>
+              {signature ? (
+                <Image source={{ uri: signature }} style={styles.signaturePreview} resizeMode="contain" />
+              ) : null}
+            </View>
+            <View style={styles.signatureActions}>
+              <Pressable
+                disabled={signatureBusy}
+                onPress={() => void handleChooseSignature()}
+                style={[styles.signatureButton, { backgroundColor: palette.accentSoft, borderColor: palette.border }]}
+              >
+                <Text style={[styles.signatureButtonText, { color: palette.accentStrong }]}>
+                  {signatureBusy ? 'Please wait...' : signature ? 'Change signature' : 'Upload signature'}
+                </Text>
+              </Pressable>
+              {signature ? (
+                <Pressable
+                  disabled={signatureBusy}
+                  onPress={handleRemoveSignature}
+                  style={[styles.signatureButton, styles.removeSignatureButton]}
+                >
+                  <Text style={[styles.signatureButtonText, styles.removeSignatureText]}>Remove</Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         </View>
@@ -357,6 +547,44 @@ const styles = StyleSheet.create({
   settingValue: {
     fontSize: 12,
     marginTop: 4,
+  },
+  signatureCard: {
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    gap: 14,
+  },
+  signatureHeader: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+  },
+  signaturePreview: {
+    width: 100,
+    height: 54,
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+  },
+  signatureActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  signatureButton: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  signatureButtonText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  removeSignatureButton: {
+    backgroundColor: 'rgba(220,38,38,0.08)',
+    borderColor: 'rgba(220,38,38,0.24)',
+  },
+  removeSignatureText: {
+    color: '#dc2626',
   },
   themeButtonGroup: {
     flexDirection: 'row',

@@ -49,6 +49,12 @@
           }
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Ledger MS to access your photos to select your signature."
+        }
+      ],
       "expo-font"
     ],
     "experiments": {
