@@ -25,7 +25,7 @@ import {
   saveRemoteSignature,
 } from '@/lib/signature-store';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.2';
 const DEVELOPER_NAME = 'Dhiraj Pandit';
 const DEVELOPER_EMAIL = 'panditdhiraj296@gmail.com';
 

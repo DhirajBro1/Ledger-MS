@@ -171,6 +171,46 @@ customerSchema.pre("save", function (next) {
 
 const Customer = mongoose.model("Customer", customerSchema);
 
+const expenseCategories = [
+  "Food",
+  "Transportation",
+  "Education",
+  "Entertainment",
+  "Study material",
+  "Health",
+  "Utility bills",
+  "Material",
+];
+
+const expensePaymentMethods = ["eSewa", "Khalti", "Mobile banking", "Cash"];
+
+const expenseSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    clientId: { type: String, required: true },
+    amount: { type: Number, required: true, min: 0.01 },
+    category: { type: String, enum: expenseCategories, required: true },
+    paymentMethod: {
+      type: String,
+      enum: expensePaymentMethods,
+      required: true,
+    },
+    description: { type: String, default: "" },
+    date: { type: Date, required: true },
+  },
+  { timestamps: true },
+);
+
+expenseSchema.index({ userId: 1, clientId: 1 }, { unique: true });
+expenseSchema.index({ userId: 1, date: -1, _id: -1 });
+
+const Expense = mongoose.model("Expense", expenseSchema);
+
 const globalForMongoose = globalThis;
 let cachedConnection = globalForMongoose._mongooseConnection;
 
@@ -225,6 +265,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", ensureDatabaseConnection);
 app.use("/api/customers", ensureDatabaseConnection);
+app.use("/api/expenses", ensureDatabaseConnection);
 
 app.get("/api/auth/signature", authenticateToken, async (req, res) => {
   try {
@@ -250,7 +291,9 @@ app.put("/api/auth/signature", authenticateToken, async (req, res) => {
       signature.length > 3_000_000 ||
       !/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(signature)
     ) {
-      return res.status(400).json({ message: "A valid PNG or JPEG signature is required" });
+      return res
+        .status(400)
+        .json({ message: "A valid PNG or JPEG signature is required" });
     }
 
     const user = await User.findByIdAndUpdate(
@@ -455,6 +498,199 @@ app.delete("/api/customers/:clientId", authenticateToken, async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       message: "Failed to delete customer",
+      error: error.message,
+    });
+  }
+});
+
+app.post("/api/expenses/sync", authenticateToken, async (req, res) => {
+  try {
+    const expenses = req.body.expenses ?? [];
+    const deletedClientIds = req.body.deletedClientIds ?? [];
+
+    if (!Array.isArray(expenses) || !Array.isArray(deletedClientIds)) {
+      return res.status(400).json({
+        message: "expenses and deletedClientIds must be arrays",
+      });
+    }
+
+    if (expenses.length > 100 || deletedClientIds.length > 100) {
+      return res
+        .status(400)
+        .json({ message: "Sync batches are limited to 100 items" });
+    }
+
+    const userId = req.userId;
+    const idsToDelete = deletedClientIds.filter(
+      (clientId) => typeof clientId === "string" && clientId.length > 0,
+    );
+
+    const operations = expenses.map((expense) => {
+      const date = new Date(expense.date);
+      if (
+        !expense.clientId ||
+        !Number.isFinite(Number(expense.amount)) ||
+        Number(expense.amount) <= 0 ||
+        !expenseCategories.includes(expense.category) ||
+        !expensePaymentMethods.includes(expense.paymentMethod) ||
+        Number.isNaN(date.getTime())
+      ) {
+        throw new Error("Expense sync payload contains an invalid record");
+      }
+
+      return {
+        updateOne: {
+          filter: { userId, clientId: expense.clientId },
+          update: {
+            $set: {
+              amount: Number(expense.amount),
+              category: expense.category,
+              paymentMethod: expense.paymentMethod,
+              description: String(expense.description ?? ""),
+              date,
+            },
+            $setOnInsert: { userId, clientId: expense.clientId },
+          },
+          upsert: true,
+        },
+      };
+    });
+
+    if (idsToDelete.length) {
+      await Expense.deleteMany({ userId, clientId: { $in: idsToDelete } });
+    }
+
+    if (operations.length) {
+      await Expense.bulkWrite(operations, { ordered: true });
+    }
+
+    return res.json({
+      syncedClientIds: expenses.map((expense) => expense.clientId),
+      deletedClientIds: idsToDelete,
+    });
+  } catch (error) {
+    return res.status(400).json({
+      message: "Failed to sync expenses",
+      error: error.message,
+    });
+  }
+});
+
+app.get("/api/expenses", authenticateToken, async (req, res) => {
+  try {
+    const limit = Math.min(
+      Math.max(Number.parseInt(req.query.limit, 10) || 8, 1),
+      100,
+    );
+    const offset = Math.max(Number.parseInt(req.query.offset, 10) || 0, 0);
+    const query = { userId: req.userId };
+    const from = req.query.from ? new Date(req.query.from) : null;
+    const to = req.query.to ? new Date(req.query.to) : null;
+
+    if (
+      (from && Number.isNaN(from.getTime())) ||
+      (to && Number.isNaN(to.getTime()))
+    ) {
+      return res.status(400).json({ message: "Invalid date range" });
+    }
+
+    if (from || to) {
+      query.date = {};
+      if (from) query.date.$gte = from;
+      if (to) query.date.$lt = to;
+    }
+
+    const [expenses, total] = await Promise.all([
+      Expense.find(query)
+        .sort({ date: -1, _id: -1 })
+        .skip(offset)
+        .limit(limit)
+        .lean(),
+      Expense.countDocuments(query),
+    ]);
+
+    return res.json({
+      expenses,
+      total,
+      offset,
+      limit,
+      hasMore: offset + expenses.length < total,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to fetch expenses",
+      error: error.message,
+    });
+  }
+});
+
+app.get("/api/expenses/summary", authenticateToken, async (req, res) => {
+  try {
+    const from = new Date(req.query.from);
+    const to = new Date(req.query.to);
+    if (
+      Number.isNaN(from.getTime()) ||
+      Number.isNaN(to.getTime()) ||
+      from >= to
+    ) {
+      return res
+        .status(400)
+        .json({ message: "A valid month date range is required" });
+    }
+
+    const userId = new mongoose.Types.ObjectId(req.userId);
+    const [allTime, monthly] = await Promise.all([
+      Expense.aggregate([
+        { $match: { userId } },
+        { $group: { _id: null, totalSpent: { $sum: "$amount" } } },
+      ]),
+      Expense.aggregate([
+        { $match: { userId, date: { $gte: from, $lt: to } } },
+        {
+          $facet: {
+            total: [
+              {
+                $group: {
+                  _id: null,
+                  amount: { $sum: "$amount" },
+                  count: { $sum: 1 },
+                },
+              },
+            ],
+            categories: [
+              { $group: { _id: "$category", amount: { $sum: "$amount" } } },
+            ],
+            days: [
+              {
+                $group: {
+                  _id: {
+                    $dayOfMonth: { date: "$date", timezone: "Asia/Kathmandu" },
+                  },
+                  amount: { $sum: "$amount" },
+                },
+              },
+              { $sort: { _id: 1 } },
+            ],
+          },
+        },
+      ]),
+    ]);
+
+    const month = monthly[0] ?? { total: [], categories: [], days: [] };
+    return res.json({
+      totalSpent: allTime[0]?.totalSpent ?? 0,
+      monthTotal: month.total[0]?.amount ?? 0,
+      monthCount: month.total[0]?.count ?? 0,
+      categoryTotals: Object.fromEntries(
+        month.categories.map((item) => [item._id, item.amount]),
+      ),
+      dailyTotals: Object.fromEntries(
+        month.days.map((item) => [item._id, item.amount]),
+      ),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to calculate expense summary",
       error: error.message,
     });
   }
